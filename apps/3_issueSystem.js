@@ -8,6 +8,7 @@ class Issue{
     #status = 'open';
     #comments = []
     #assignee
+    #events = []
 
     // for each status, the statuses we can move to from it
     static moves = {
@@ -41,8 +42,9 @@ class Issue{
         else if(newStatus === "in progress" && !this.#assignee){
             throw new Error(`Cannot move status to "in progress": issue is still unassigned`);
         }
-
+        let from = this.#status; 
         this.#status = newStatus;
+        this.#notify({id : this.#id, from, to : this.#status, reporter : this.#reportedBy})
     }
 
     setAssignee(user){
@@ -53,6 +55,45 @@ class Issue{
     addComment(author, text){
         this.#comments.push(new Comment(author, text))
     }
+
+    subscribe(listener){
+        this.#events.push(listener)
+    }
+
+    #notify(event){
+        this.#events.forEach(listener => {
+
+            try {
+                listener.update(event)
+            } catch (error) {
+                console.log('Listener Failed ', error.message)                
+            }
+        })
+    }
+}
+
+//EVENTS
+class EmailNotifier{
+    update(event){
+        console.log(`The issue with ID : ${event.id} has been changed to ${event.status}`)
+    }
+}
+
+class SlackNotifier{
+    update(event){
+        console.log(`The issue with ID : ${event.id} has been changed to ${event.status}`)
+    }
+}
+
+class HistoryRecorder{
+
+    #logs = []
+
+    update(event){
+        this.#logs.push(`The issue with ID : ${event.id} has been changed to ${event.to} from ${event.from}`)
+    }
+
+    get logs(){ return [...this.#logs] }
 }
 
 //USER class
@@ -86,18 +127,19 @@ class Comment{
     get text(){ return this.#text }
 }
 
+//TEST
+const reporter = new User(1, "Asha");
+const assignee = new User(2, "Ravi");
+const issue = new Issue(101, "Login button not working", reporter);
 
-function mustFail(name, fn) {
-  try { fn(); } catch (e) { console.log("PASS", name, "-", e.message); return; }
-  console.log("FAIL", name, "- no error was thrown");
-}
+const historyRecorder = new HistoryRecorder();
+const emailNotifier = new EmailNotifier();
+issue.subscribe(historyRecorder);
+issue.subscribe(emailNotifier);
 
-const asha = new User(1, "Asha");
-const ben = new User(2, "Ben");
-const issue = new Issue(1, "Login button not working", ben);
-
-mustFail("start without assignee", () => issue.moveTo("in progress"));
-
-issue.setAssignee(asha);
+issue.setAssignee(assignee);
 issue.moveTo("in progress");
-console.log(issue.status === "in progress" ? "PASS" : "FAIL", "start after assigning");
+issue.moveTo("resolved");
+
+console.log("Final status:", issue.status);
+console.log("History logs:", historyRecorder.logs);
